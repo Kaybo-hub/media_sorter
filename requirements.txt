@@ -1,0 +1,7 @@
+deepface==0.0.99
+insightface==0.7.3
+numpy==2.4.4
+opencv_python==4.13.0.92
+opencv_python_headless==4.13.0.92
+scikit_learn==1.8.0
+scipy==1.17.1
