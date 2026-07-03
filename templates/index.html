@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Media Sorter</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <h1 style="text-align: center;">Media Sorter</h1>
+    <button onclick="chooseDirectory('input-display', 'folder')">Select Input Directory</button>
+    <p id="input-display">No folder selected</p>
+
+    <button onclick="chooseDirectory('output-display', 'folder')">Select Output Directory</button>
+    <p id="output-display">No folder selected</p>
+    
+    <button onclick="chooseDirectory('find-display', 'media')">Select Person Directory</button>
+    <p id="find-display">No folder selected</p>
+
+    <input type="checkbox" id="moveToggle" name="box" value="no">
+    <label for="moveToggle">Move files?</label> 
+
+    <button id="sortButton" onclick="runSortMedia()" disabled>Sort Media</button>
+
+    <button id="findButton" onclick="runFindMedia()" disabled>Sort By Person</button>
+
+    <div id="progress-container" style="display:none;">
+        <p id="progress-label">Processing...</p>
+        <progress id="progress-bar" value="0" max="100"></progress>
+    </div>
+
+    <script>
+        let source = "";
+        let destination = "";
+        let currentPollInterval = null;
+
+        const srtBtn = document.getElementById("sortButton");
+        const fndBtn = document.getElementById("findButton");
+        const toggle = document.getElementById("moveToggle");
+
+        function updateButton() {
+            srtBtn.disabled = !(source && destination);
+            fndBtn.disabled = !(source && destination && media);
+        }
+
+        async function chooseDirectory(targetId, mode) {
+            try {
+                let response = await fetch(`/pick-path?mode=${mode}`);
+                let data = await response.json();
+                if (data.path) {
+                    if (targetId == "input-display"){
+                        source = data.path;
+                    }
+                    else if (targetId == "output-display"){
+                        destination = data.path;
+                    }
+                    else if (targetId == "find-display"){
+                        media = data.path;
+                    }
+                    document.getElementById(targetId).innerText = "Selected: " + data.path;
+                    updateButton();
+                }
+            } catch (error) {
+                console.error("Error fetching directory:", error);
+            }
+        }
+
+        function startPolling(job_id, onDone) {
+            // Clear any previous polling loop that might still be running
+            if (currentPollInterval) {
+                clearInterval(currentPollInterval);
+            }
+
+            currentPollInterval = setInterval(async () => {
+                try {
+                    const response = await fetch(`/job-status/${job_id}`);
+                    const data = await response.json();
+
+                    // Update the bar
+                    if (data.total > 0) {
+                        const percent = Math.round((data.progress / data.total) * 100);
+                        document.getElementById("progress-bar").value = percent;
+                        document.getElementById("progress-label").textContent = 
+                            `Processing... ${data.progress} / ${data.total}`;
+                    }
+
+                    // Check if we're done
+                    if (data.status === "done") {
+                        clearInterval(currentPollInterval);
+                        currentPollInterval = null;
+                        document.getElementById("progress-label").textContent = "Done!";
+                        document.getElementById("progress-bar").value = 100;
+                        if (onDone) onDone();
+                    }
+
+                    if (data.status === "error") {
+                        clearInterval(currentPollInterval);
+                        currentPollInterval = null;
+                        document.getElementById("progress-label").textContent = 
+                            `Error: ${data.error}`;
+                    }
+
+                } catch (error) {
+                    console.error("Polling error:", error);
+                    clearInterval(currentPollInterval);
+                    currentPollInterval = null;
+                }
+            }, 500); // poll every 500ms
+        }
+
+        async function runSortMedia() {
+            // Show the progress bar
+            document.getElementById("progress-container").style.display = "block";
+            document.getElementById("progress-bar").value = 0;
+            document.getElementById("progress-label").textContent = "Starting...";
+
+            // Disable buttons so they can't start another job mid-run
+            srtBtn.disabled = true;
+            fndBtn.disabled = true;
+
+            const response = await fetch('/sort-media', {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ source, destination, move: toggle.checked })
+            });
+            const data = await response.json();
+
+            // Hand off the job_id to the polling loop
+            // onDone re-enables buttons once the job finishes
+            startPolling(data.job_id, () => {
+                srtBtn.disabled = false;
+                fndBtn.disabled = false;
+            });
+        }
+
+        async function runFindMedia() {
+            document.getElementById("progress-container").style.display = "block";
+            document.getElementById("progress-bar").value = 0;
+            document.getElementById("progress-label").textContent = "Starting...";
+
+            srtBtn.disabled = true;
+            fndBtn.disabled = true;
+
+            const response = await fetch('/find-media', {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ media, source, destination, move: toggle.checked })
+            });
+            const data = await response.json();
+
+            startPolling(data.job_id, () => {
+                srtBtn.disabled = false;
+                fndBtn.disabled = false;
+            });
+        }
+    </script>
+</body>
+</html>

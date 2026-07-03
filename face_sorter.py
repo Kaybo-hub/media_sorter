@@ -24,6 +24,7 @@ from scipy.spatial.distance import cosine
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"
 os.environ["TF_ENABLE_ONEDNN_OPTS"] = "0"
 os.environ["ABSL_MIN_LOG_LEVEL"] = "3"
+os.environ["TF_ENABLE_ONEDNN_OPTS"] = "0"
 
 
 IMG_EXT = {".png", ".jpg", ".jpeg", ".jpe", ".webp", ".tiff", ".bmp", ".dib", ".hdr", ".pic", ".jfif"}
@@ -48,7 +49,6 @@ def get_enumeration(filepath):
 
     return results
 
-
 def face_verification(filepath):
     """Quick check for whether a frame contains at least one detectable face."""
     try:
@@ -64,7 +64,6 @@ def face_verification(filepath):
             return True
 
     return False
-
 
 def extract_frame(filepath, tmp_dir):
     """Pull a representative frame from a video - try frame 0 first, fall back to the 1/3 mark."""
@@ -90,9 +89,8 @@ def extract_frame(filepath, tmp_dir):
 
     return None
 
-
-def get_face_data(filepath, tmp_dir):
-    """Walk a media folder, extract one face embedding per item, and split out the failures."""
+def collect_media_files(filepath):
+    """Find every image/video in the folder. Exit if there's nothing to process."""
     media = [
         f for f in Path(filepath).iterdir()
         if f.suffix.lower() in IMG_EXT or f.suffix.lower() in VID_EXT
@@ -100,42 +98,46 @@ def get_face_data(filepath, tmp_dir):
     if not media:
         print("No valid images found.")
         sys.exit(1)
+    return media
 
+def extract_faces_from_media(media_path, tmp_dir):
+    """Get the raw face list for one media file (image or video frame).
+    """
+    if media_path.suffix.lower() in IMG_EXT:
+        results = get_enumeration(media_path)
+        if results is None:
+            return [{"embedding": None, "face_id": 0, "face_confidence": 0.0}]
+        return results
+
+    # Video: pull a representative frame first, then embed that frame
+    frame_path = extract_frame(media_path, tmp_dir)
+    if frame_path is None:
+        return [{"embedding": None, "face_id": 0, "face_confidence": 0.0}]
+
+    results = get_enumeration(frame_path)
+    if results is None:
+        return [{"embedding": None, "face_id": 0, "face_confidence": 0.0}]
+    return results
+
+def build_face_records(media, tmp_dir, on_progress=None):
     face_data = []
+    total = len(media)
 
-    for media_path in media:
-        if media_path.suffix.lower() in IMG_EXT:
-            results = get_enumeration(media_path)
-
-            if results is None:
-                continue
-
-        # If it's a video, get first or 1/3 frame of video's embedding
-        elif media_path.suffix.lower() in VID_EXT:
-            frame_path = extract_frame(media_path, tmp_dir)
-
-            if frame_path is None:
-                face_data.append({
-                    "media": media_path,
-                    "embedding": None,
-                    "face_id": 0,
-                    "face_confidence": 0.0,
-                })
-                continue
-
-            results = get_enumeration(frame_path)
-
-            if results is None:
-                continue
-
-        for i, face in enumerate(results):
+    for idx, media_path in enumerate(media, start=1):
+        for i, face in enumerate(extract_faces_from_media(media_path, tmp_dir)):
             face_data.append({
                 "media": media_path,
                 "embedding": face["embedding"],
                 "face_id": i,
                 "face_confidence": face["face_confidence"],
             })
+        if on_progress:
+            on_progress(idx, total)
 
+    return face_data
+
+def filter_valid_faces(face_data):
+    """Keep only the primary, confident face per media item."""
     valid_faces = [
         f for f in face_data
         if f["face_confidence"] >= CONFIDENCE_THRESHOLD and f["face_id"] == 0
@@ -145,9 +147,14 @@ def get_face_data(filepath, tmp_dir):
         print("No faces detected in any media.")
         sys.exit(1)
 
-    embeddings = np.array([f["embedding"] for f in valid_faces])
-    embeddings = normalize(embeddings)
+    return valid_faces
 
+def get_face_data(filepath, tmp_dir, on_progress=None):
+    media = collect_media_files(filepath)
+    face_data = build_face_records(media, tmp_dir, on_progress=on_progress)
+
+    valid_faces = filter_valid_faces(face_data)
+    embeddings = normalize(np.array([f["embedding"] for f in valid_faces]))
     no_faces = [f["media"] for f in face_data if f["face_confidence"] == 0]
 
     return valid_faces, embeddings, no_faces
@@ -267,7 +274,6 @@ def move_unique_images(media_paths, destination):
             shutil.move(media_path, destination)
             moved.add(media_path)
 
-
 def save_known_faces(known_faces, unknown_faces, no_faces, destination, move):
     """Write out person_N folders for each cluster, plus catch-all unknown/no_face folders."""
     for i, faces in enumerate(known_faces):
@@ -284,17 +290,53 @@ def save_known_faces(known_faces, unknown_faces, no_faces, destination, move):
         copy_unique_images([face["media"] for face in unknown_faces], Path(destination) / "unknown")
         copy_unique_images(no_faces, Path(destination) / "no_face")
 
-def main(source, destination, move):
+def get_query_embedding(source_path):
+    """Embed a single reference image - the face we're searching for."""
+    results = get_enumeration(source_path)
+    if results is None or results[0]["face_confidence"] < CONFIDENCE_THRESHOLD:
+        print(f"No confident face found in source image: {source_path}")
+        sys.exit(1)
+    return normalize(np.array([results[0]["embedding"]]))[0]
+
+
+def match_against_query(query_embedding, valid_faces, embeddings, threshold):
+    """Compare every face's embedding to the query and keep the ones under threshold."""
+    matches = []
+    non_matches = []
+
+    for face, embedding in zip(valid_faces, embeddings):
+        dist = cosine(query_embedding, embedding)
+        if dist < threshold:
+            matches.append(face)
+        else:
+            non_matches.append(face)
+
+    return matches, non_matches
+
+def basic_sort(source, destination, move, on_progress=None):
     with tempfile.TemporaryDirectory() as tmp_dir:
-        """
-        print("Enter the filepath for the media:")
-        source = input()
-        print("Enter the filepath for the output:")
-        destination = input()
-        """
-        
-        valid_faces, embeddings, no_faces = get_face_data(source, tmp_dir)
+        valid_faces, embeddings, no_faces = get_face_data(source, tmp_dir, on_progress=on_progress)
         labels = get_clusters(embeddings)
         final_faces, unknown_faces = sort_clusters(valid_faces, labels)
-
         save_known_faces(final_faces, unknown_faces, no_faces, destination, move)
+
+def find_sort(query_image, search_folder, destination, move, threshold=CLUSTER_THRESHOLD, on_progress=None):
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        query_embedding = get_query_embedding(query_image)
+        valid_faces, embeddings, no_faces = get_face_data(search_folder, tmp_dir, on_progress=on_progress)
+
+        matches, non_matches = match_against_query(
+            query_embedding, valid_faces, embeddings, threshold
+        )
+
+        cluster_path = Path(destination) / "person_0"
+        media_paths = [face["media"] for face in matches]
+
+        if move:
+            move_unique_images(media_paths, cluster_path)
+            move_unique_images([f["media"] for f in non_matches], Path(destination) / "unknown")
+            move_unique_images(no_faces, Path(destination) / "no_face")
+        else:
+            copy_unique_images(media_paths, cluster_path)
+            copy_unique_images([f["media"] for f in non_matches], Path(destination) / "unknown")
+            copy_unique_images(no_faces, Path(destination) / "no_face")
