@@ -7,6 +7,11 @@ sorted media into per-person output folders.
 """
 
 import os
+
+os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
+os.environ["TF_ENABLE_ONEDNN_OPTS"] = "0"
+os.environ["ABSL_MIN_LOG_LEVEL"] = "3"
+
 import sys
 import shutil
 import tempfile
@@ -19,12 +24,6 @@ from deepface import DeepFace
 from sklearn.cluster import DBSCAN, AgglomerativeClustering
 from sklearn.preprocessing import normalize
 from scipy.spatial.distance import cosine
-
-# Suppress TensorFlow / DeepFace verbose logging
-os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"
-os.environ["TF_ENABLE_ONEDNN_OPTS"] = "0"
-os.environ["ABSL_MIN_LOG_LEVEL"] = "3"
-os.environ["TF_ENABLE_ONEDNN_OPTS"] = "0"
 
 
 IMG_EXT = {".png", ".jpg", ".jpeg", ".jpe", ".webp", ".tiff", ".bmp", ".dib", ".hdr", ".pic", ".jfif"}
