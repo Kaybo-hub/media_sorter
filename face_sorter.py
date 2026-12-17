@@ -118,11 +118,14 @@ def extract_faces_from_media(media_path, tmp_dir):
         return [{"embedding": None, "face_id": 0, "face_confidence": 0.0}]
     return results
 
-def build_face_records(media, tmp_dir, on_progress=None):
+def build_face_records(media, tmp_dir, on_progress=None, should_cancel=None):
     face_data = []
     total = len(media)
 
     for idx, media_path in enumerate(media, start=1):
+        if should_cancel and should_cancel():
+            return None
+        
         for i, face in enumerate(extract_faces_from_media(media_path, tmp_dir)):
             face_data.append({
                 "media": media_path,
@@ -131,7 +134,7 @@ def build_face_records(media, tmp_dir, on_progress=None):
                 "face_confidence": face["face_confidence"],
             })
         if on_progress:
-            on_progress(idx, total)
+            on_progress(idx, total, media_path.name)
 
     return face_data
 
@@ -148,9 +151,12 @@ def filter_valid_faces(face_data):
 
     return valid_faces
 
-def get_face_data(filepath, tmp_dir, on_progress=None):
+def get_face_data(filepath, tmp_dir, on_progress=None, should_cancel=None):
     media = collect_media_files(filepath)
     face_data = build_face_records(media, tmp_dir, on_progress=on_progress)
+
+    if face_data is None:
+        return None, None, None
 
     valid_faces = filter_valid_faces(face_data)
     embeddings = normalize(np.array([f["embedding"] for f in valid_faces]))
@@ -312,17 +318,24 @@ def match_against_query(query_embedding, valid_faces, embeddings, threshold):
 
     return matches, non_matches
 
-def basic_sort(source, destination, move, on_progress=None):
+def basic_sort(source, destination, move, on_progress=None, should_cancel=None):
     with tempfile.TemporaryDirectory() as tmp_dir:
-        valid_faces, embeddings, no_faces = get_face_data(source, tmp_dir, on_progress=on_progress)
+        valid_faces, embeddings, no_faces = get_face_data(source, tmp_dir, on_progress=on_progress, should_cancel=None)
+
+        if valid_faces is None:
+            return
+
         labels = get_clusters(embeddings)
         final_faces, unknown_faces = sort_clusters(valid_faces, labels)
         save_known_faces(final_faces, unknown_faces, no_faces, destination, move)
 
-def find_sort(query_image, search_folder, destination, move, threshold=CLUSTER_THRESHOLD, on_progress=None):
+def find_sort(query_image, search_folder, destination, move, threshold=CLUSTER_THRESHOLD, on_progress=None, should_cancel=None):
     with tempfile.TemporaryDirectory() as tmp_dir:
         query_embedding = get_query_embedding(query_image)
-        valid_faces, embeddings, no_faces = get_face_data(search_folder, tmp_dir, on_progress=on_progress)
+        valid_faces, embeddings, no_faces = get_face_data(search_folder, tmp_dir, on_progress=on_progress, should_cancel=None)
+        
+        if valid_faces is None:
+            return
 
         matches, non_matches = match_against_query(
             query_embedding, valid_faces, embeddings, threshold

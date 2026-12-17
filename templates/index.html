@@ -1,156 +1,466 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Media Sorter</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,100..900;1,100..900&family=Ubuntu:ital,wght@0,300;0,400;0,500;0,700;1,300;1,400;1,500;1,700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-    <h1 style="text-align: center;">Media Sorter</h1>
-    <button onclick="chooseDirectory('input-display', 'folder')">Select Input Directory</button>
-    <p id="input-display">No folder selected</p>
+<div class="wrap">
+    <header>
+        <h1>Media Sorter</h1>
+    </header>
 
-    <button onclick="chooseDirectory('output-display', 'folder')">Select Output Directory</button>
-    <p id="output-display">No folder selected</p>
-    
-    <button onclick="chooseDirectory('find-display', 'media')">Select Person Directory</button>
-    <p id="find-display">No folder selected</p>
-
-    <input type="checkbox" id="moveToggle" name="box" value="no">
-    <label for="moveToggle">Move files?</label> 
-
-    <button id="sortButton" onclick="runSortMedia()" disabled>Sort Media</button>
-
-    <button id="findButton" onclick="runFindMedia()" disabled>Sort By Person</button>
-
-    <div id="progress-container" style="display:none;">
-        <p id="progress-label">Processing...</p>
-        <progress id="progress-bar" value="0" max="100"></progress>
+    <div role="tablist" aria-label="Mode">
+        <button type="button" role="tab" id="tab-sort" data-mode="sort" aria-controls="panel-sort">Sort by faces</button>
+        <button type="button" role="tab" id="tab-find" data-mode="find" aria-controls="panel-find">Find a person</button>
+        <button type="button" role="tab" id="tab-search" data-mode="search" aria-controls="panel-search">Search by prompt</button>
     </div>
 
-    <script>
-        let source = "";
-        let destination = "";
-        let currentPollInterval = null;
+    <!-- Sort by faces -->
+    <section class="panel" id="panel-sort" data-mode="sort" role="tabpanel" aria-labelledby="tab-sort">
+        <fieldset class="form group-box">
+            <legend>Sort</legend>
 
-        const srtBtn = document.getElementById("sortButton");
-        const fndBtn = document.getElementById("findButton");
-        const toggle = document.getElementById("moveToggle");
+            <p class="lead">Group every photo and video in a folder by the people in it. Each person gets their own subfolder in the output folder.</p>
+            <div class="pick-row">
+                <button type="button" class="secondary" data-pick="sort.source" data-kind="folder">Choose input folder</button>
+                <span class="path">No folder chosen</span>
+            </div>
+            <div class="pick-row">
+                <button type="button" class="secondary" data-pick="sort.destination" data-kind="folder">Choose output folder</button>
+                <span class="path">No folder chosen</span>
+            </div>
+            <div class="actions">
+                <label class="check"><input type="checkbox" class="move"> Move files instead of copying</label>
+                <button type="button" class="primary run" data-run="sort" disabled>Sort faces</button>
+            </div>
+        </fieldset>
+    </section>
 
-        function updateButton() {
-            srtBtn.disabled = !(source && destination);
-            fndBtn.disabled = !(source && destination && media);
-        }
+    <!-- Find a person -->
+    <section class="panel" id="panel-find" data-mode="find" role="tabpanel" aria-labelledby="tab-find" hidden>
+        <fieldset class="form group-box">
+            <legend>Find</legend>
+            
+            <p class="lead">Choose a photo of one person. Every photo and video of them in the input folder goes to the output folder.</p>
+            <div class="pick-row">
+                <button type="button" class="secondary" data-pick="find.media" data-kind="media">Choose reference photo</button>
+                <span class="path">No photo chosen</span>
+            </div>
+            <div class="pick-row">
+                <button type="button" class="secondary" data-pick="find.source" data-kind="folder">Choose input folder</button>
+                <span class="path">No folder chosen</span>
+            </div>
+            <div class="pick-row">
+                <button type="button" class="secondary" data-pick="find.destination" data-kind="folder">Choose output folder</button>
+                <span class="path">No folder chosen</span>
+            </div>
+            <div class="actions">
+                <label class="check"><input type="checkbox" class="move"> Move files instead of copying</label>
+                <button type="button" class="primary run" data-run="find" disabled>Find person</button>
+            </div>
+        </fieldset>
+    </section>
 
-        async function chooseDirectory(targetId, mode) {
+    <!-- Search by prompt -->
+    <section class="panel" id="panel-search" data-mode="search" role="tabpanel" aria-labelledby="tab-search" hidden>
+        <fieldset class="form group-box">
+            <legend>Search</legend>
+
+            <p class="lead">Describe what you want to find..</p>
+            <div class="pick-row">
+                <button type="button" class="secondary" data-pick="search.source" data-kind="folder">Choose folder to search</button>
+                <span class="path">No folder chosen</span>
+            </div>
+            <div class="field-row" style="margin-top: 14px;">
+                <div class="field grow">
+                    <label for="query">What to find</label>
+                    <input type="text" id="query" placeholder="a photo of a dog" autocomplete="off">
+                </div>
+                <div class="field narrow">
+                    <label for="topn">Results to show</label>
+                    <input type="number" id="topn" value="50" min="1" max="500">
+                </div>
+            </div>
+            <p class="hint">Write it like a caption: Ex. "a photo of a dog" works better than "dog".</p>
+            <div class="actions">
+                <span></span>
+                <button type="button" class="primary run" data-run="search" disabled>Search</button>
+            </div>
+        </fieldset>
+    </section>
+</div>
+
+<template id="job-ui">
+    <p class="error" role="alert" hidden></p>
+    <div class="job" hidden>
+        <div class="job-head">
+            <span class="job-label"></span>
+            <button type="button" class="secondary small cancel">Cancel</button>
+        </div>
+        <progress max="100" value="0"></progress>
+        <p class="job-file"></p>
+    </div>
+    <div class="results"></div>
+</template>
+
+<script>
+    const $ = (sel, el = document) => el.querySelector(sel);
+    const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+    const encodePath = (p) => p.split("/").map(encodeURIComponent).join("/");
+
+    const state = { sort: {}, find: {}, search: {} };
+    let busy = false;
+    let pickerOpen = false;
+    let jobId = null;
+    let pollTimer = null;
+
+    const ui = (mode) => {
+        const p = $(`.panel[data-mode="${mode}"]`);
+        return {
+            panel: p,
+            job: $(".job", p),
+            label: $(".job-label", p),
+            bar: $("progress", p),
+            file: $(".job-file", p),
+            cancel: $(".cancel", p),
+            error: $(".error", p),
+            results: $(".results", p),
+        };
+    };
+
+    /*  Tabs  */
+    const tabs = $$('[role="tab"]');
+
+    function selectTab(mode, focus) {
+        tabs.forEach((t) => {
+            const on = t.dataset.mode === mode;
+            t.setAttribute("aria-selected", on ? "true" : "false");
+            t.tabIndex = on ? 0 : -1;
+            if (on && focus) t.focus();
+        });
+        $$(".panel").forEach((p) => { p.hidden = p.dataset.mode !== mode; });
+    }
+
+    tabs.forEach((t, i) => {
+        t.addEventListener("click", () => selectTab(t.dataset.mode));
+        t.addEventListener("keydown", (e) => {
+            if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+            const step = e.key === "ArrowRight" ? 1 : -1;
+            selectTab(tabs[(i + step + tabs.length) % tabs.length].dataset.mode, true);
+        });
+    });
+
+    /*  Button state  */
+    function refresh() {
+        const off = busy || pickerOpen;
+        const ready = {
+            sort: state.sort.source && state.sort.destination,
+            find: state.find.source && state.find.media && state.find.destination,
+            search: state.search.source && $("#query").value.trim(),
+        };
+        $$(".run").forEach((b) => { b.disabled = off || !ready[b.dataset.run]; });
+        $$("[data-pick]").forEach((b) => { b.disabled = off; });
+    }
+
+    /*  File / folder pickers  */
+    $$("[data-pick]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+            const [mode, key] = btn.dataset.pick.split(".");
+            pickerOpen = true;
+            refresh();
             try {
-                let response = await fetch(`/pick-path?mode=${mode}`);
-                let data = await response.json();
+                const res = await fetch(`/pick-path?mode=${btn.dataset.kind}`);
+                if (res.status === 409) return;
+                const data = await res.json();
                 if (data.path) {
-                    if (targetId == "input-display"){
-                        source = data.path;
-                    }
-                    else if (targetId == "output-display"){
-                        destination = data.path;
-                    }
-                    else if (targetId == "find-display"){
-                        media = data.path;
-                    }
-                    document.getElementById(targetId).innerText = "Selected: " + data.path;
-                    updateButton();
+                    state[mode][key] = data.path;
+                    const out = $(".path", btn.parentElement);
+                    out.textContent = data.path;
+                    out.title = data.path;
+                    out.classList.add("set");
                 }
-            } catch (error) {
-                console.error("Error fetching directory:", error);
+            } catch (err) {
+                showError(mode, "Could not open the file picker.");
+            } finally {
+                pickerOpen = false;
+                refresh();
             }
+        });
+    });
+
+    /*  Jobs  */
+    function showError(mode, msg) {
+        const u = ui(mode);
+        u.error.textContent = msg;
+        u.error.hidden = false;
+    }
+
+    function postJSON(url, body) {
+        return fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+        });
+    }
+
+    async function startJob(mode, url, body) {
+        const u = ui(mode);
+        u.error.hidden = true;
+        u.results.replaceChildren();
+        const res = await postJSON(url, body);
+        const data = await res.json();
+        if (!res.ok) {
+            showError(mode, data.error === "job_already_running"
+                ? "Another job is still running. Wait for it to finish or cancel it."
+                : (data.error || "Could not start the job."));
+            return null;
         }
+        return data.job_id;
+    }
 
-        function startPolling(job_id, onDone) {
-            // Clear any previous polling loop that might still be running
-            if (currentPollInterval) {
-                clearInterval(currentPollInterval);
-            }
+    function watchJob(mode, id, verb) {
+        const u = ui(mode);
+        jobId = id;
+        u.job.hidden = false;
+        u.bar.value = 0;
+        u.label.textContent = verb + "…";
+        u.file.textContent = "";
+        u.cancel.disabled = false;
 
-            currentPollInterval = setInterval(async () => {
+        return new Promise((resolve) => {
+            clearInterval(pollTimer);
+            pollTimer = setInterval(async () => {
                 try {
-                    const response = await fetch(`/job-status/${job_id}`);
-                    const data = await response.json();
-
-                    // Update the bar
-                    if (data.total > 0) {
-                        const percent = Math.round((data.progress / data.total) * 100);
-                        document.getElementById("progress-bar").value = percent;
-                        document.getElementById("progress-label").textContent = 
-                            `Processing... ${data.progress} / ${data.total}`;
+                    const res = await fetch(`/job-status/${id}`);
+                    const job = await res.json();
+                    if (job.total > 0) {
+                        u.bar.value = Math.round((job.progress / job.total) * 100);
+                        u.label.textContent = `${verb}… ${job.progress} of ${job.total}`;
                     }
-
-                    // Check if we're done
-                    if (data.status === "done") {
-                        clearInterval(currentPollInterval);
-                        currentPollInterval = null;
-                        document.getElementById("progress-label").textContent = "Done!";
-                        document.getElementById("progress-bar").value = 100;
-                        if (onDone) onDone();
+                    u.file.textContent = job.filename || "";
+                    if (["done", "cancelled", "error"].includes(job.status)) {
+                        clearInterval(pollTimer);
+                        jobId = null;
+                        resolve(job);
                     }
-
-                    if (data.status === "error") {
-                        clearInterval(currentPollInterval);
-                        currentPollInterval = null;
-                        document.getElementById("progress-label").textContent = 
-                            `Error: ${data.error}`;
-                    }
-
-                } catch (error) {
-                    console.error("Polling error:", error);
-                    clearInterval(currentPollInterval);
-                    currentPollInterval = null;
+                } catch (err) {
+                    clearInterval(pollTimer);
+                    jobId = null;
+                    resolve({ status: "error", error: "Lost connection to the server." });
                 }
-            }, 500); // poll every 500ms
+            }, 500);
+        });
+    }
+
+    function finishJob(mode, job, doneText) {
+        const u = ui(mode);
+        u.cancel.disabled = true;
+        if (job.status === "done") {
+            u.bar.value = 100;
+            u.label.textContent = doneText;
+        } else if (job.status === "cancelled") {
+            u.label.textContent = "Cancelled";
+        } else {
+            u.job.hidden = true;
+            showError(mode, job.error || "Something went wrong.");
         }
+    }
 
-        async function runSortMedia() {
-            // Show the progress bar
-            document.getElementById("progress-container").style.display = "block";
-            document.getElementById("progress-bar").value = 0;
-            document.getElementById("progress-label").textContent = "Starting...";
+    $$(".cancel").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+            if (!jobId) return;
+            btn.disabled = true;
+            await fetch(`/cancel-job/${jobId}`, { method: "POST" });
+        });
+    });
 
-            // Disable buttons so they can't start another job mid-run
-            srtBtn.disabled = true;
-            fndBtn.disabled = true;
+    /*  Results  */
+    function tile(src, type, alt, scoreText) {
+        const fig = document.createElement("figure");
+        fig.className = "tile";
+        fig.dataset.type = type;
 
-            const response = await fetch('/sort-media', {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ source, destination, move: toggle.checked })
-            });
-            const data = await response.json();
+        const a = document.createElement("a");
+        a.href = encodePath(src);
+        a.target = "_blank";
+        a.rel = "noopener";
 
-            // Hand off the job_id to the polling loop
-            // onDone re-enables buttons once the job finishes
-            startPolling(data.job_id, () => {
-                srtBtn.disabled = false;
-                fndBtn.disabled = false;
-            });
+        let media;
+        if (type === "video") {
+            media = document.createElement("video");
+            media.muted = true;
+            media.preload = "metadata";
+        } else {
+            media = document.createElement("img");
+            media.loading = "lazy";
+            media.alt = alt;
         }
+        media.src = encodePath(src);
+        a.append(media);
+        fig.append(a);
 
-        async function runFindMedia() {
-            document.getElementById("progress-container").style.display = "block";
-            document.getElementById("progress-bar").value = 0;
-            document.getElementById("progress-label").textContent = "Starting...";
-
-            srtBtn.disabled = true;
-            fndBtn.disabled = true;
-
-            const response = await fetch('/find-media', {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ media, source, destination, move: toggle.checked })
-            });
-            const data = await response.json();
-
-            startPolling(data.job_id, () => {
-                srtBtn.disabled = false;
-                fndBtn.disabled = false;
-            });
+        if (scoreText) {
+            const cap = document.createElement("figcaption");
+            const name = document.createElement("span");
+            name.textContent = alt;
+            name.title = alt;
+            const score = document.createElement("span");
+            score.textContent = scoreText;
+            cap.append(name, score);
+            fig.append(cap);
         }
-    </script>
+        return fig;
+    }
+
+    function note(text) {
+        const p = document.createElement("p");
+        p.className = "note";
+        p.textContent = text;
+        return p;
+    }
+
+    async function loadGallery(mode) {
+        const box = ui(mode).results;
+        const res = await fetch("/gallery");
+        const data = await res.json();
+        box.replaceChildren();
+
+        const entries = Object.entries(data.folders || {});
+        if (!entries.length) {
+            box.append(note("No matching media was found."));
+            return;
+        }
+        for (const [name, items] of entries) {
+            const sec = document.createElement("section");
+            sec.className = "group";
+            const h = document.createElement("h3");
+            h.textContent = name;
+            const count = document.createElement("span");
+            count.textContent = String(items.length);
+            h.append(count);
+            const grid = document.createElement("div");
+            grid.className = "grid";
+            items.forEach((it) => grid.append(tile(it.src, it.type, it.src.split("/").pop())));
+            sec.append(h, grid);
+            box.append(sec);
+        }
+    }
+
+    function renderSearch(results) {
+        const box = ui("search").results;
+        box.replaceChildren();
+        if (!results.length) {
+            box.append(note("No images found in this folder."));
+            return;
+        }
+        const sec = document.createElement("section");
+        sec.className = "group";
+        const h = document.createElement("h3");
+        h.textContent = "Closest matches";
+        const count = document.createElement("span");
+        count.textContent = String(results.length);
+        h.append(count);
+        const hint = document.createElement("p");
+        hint.className = "hint";
+        hint.textContent = "Ranked by similarity, so the last few may not contain what you described.";
+        const grid = document.createElement("div");
+        grid.className = "grid";
+        results.forEach((r) => grid.append(tile(r.src, "image", r.name, r.score.toFixed(3))));
+        sec.append(h, hint, grid);
+        box.append(sec);
+    }
+
+    /*  Actions  */
+    async function runSortOrFind(mode) {
+        busy = true;
+        refresh();
+        try {
+            const s = state[mode];
+            const move = $(".move", ui(mode).panel).checked;
+            const isSort = mode === "sort";
+            const body = isSort
+                ? { source: s.source, destination: s.destination, move }
+                : { media: s.media, source: s.source, destination: s.destination, move };
+
+            const id = await startJob(mode, isSort ? "/sort-media" : "/find-media", body);
+            if (!id) return;
+
+            const job = await watchJob(mode, id, isSort ? "Sorting" : "Searching");
+            finishJob(mode, job, "Done");
+            if (job.status === "done" || job.status === "cancelled") await loadGallery(mode);
+        } catch (err) {
+            showError(mode, "Could not reach the server.");
+        } finally {
+            busy = false;
+            refresh();
+        }
+    }
+
+    async function runSearch() {
+        busy = true;
+        refresh();
+        const mode = "search";
+        try {
+            const u = ui(mode);
+            u.error.hidden = true;
+            u.job.hidden = true;
+            u.results.replaceChildren();
+
+            const source = state.search.source;
+            const query = $("#query").value.trim();
+            const top_n = Math.max(1, Math.min(500, parseInt($("#topn").value, 10) || 50));
+
+            let res = await postJSON("/search", { source, query, top_n });
+            let data = await res.json();
+
+            if (res.status === 409 && data.error === "folder_not_indexed") {
+                const id = await startJob(mode, "/index-folder", { source });
+                if (!id) return;
+                const job = await watchJob(mode, id, "Indexing photos");
+                finishJob(mode, job, "Indexed");
+                if (job.status !== "done") return;
+                res = await postJSON("/search", { source, query, top_n });
+                data = await res.json();
+            }
+
+            if (!res.ok) {
+                showError(mode, data.error === "empty_query"
+                    ? "Enter a description first."
+                    : (data.error || "Search failed."));
+                return;
+            }
+            renderSearch(data.results);
+        } catch (err) {
+            showError(mode, "Could not reach the server.");
+        } finally {
+            busy = false;
+            refresh();
+        }
+    }
+
+    $$(".run").forEach((b) => {
+        b.addEventListener("click", () => {
+            if (b.dataset.run === "search") runSearch();
+            else runSortOrFind(b.dataset.run);
+        });
+    });
+
+    $("#query").addEventListener("input", refresh);
+    $("#query").addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !$('.run[data-run="search"]').disabled) runSearch();
+    });
+
+    /*  Init  */
+    const tpl = $("#job-ui");
+    $$(".panel").forEach((p) => p.append(tpl.content.cloneNode(true)));
+    selectTab("sort");
+    refresh();
+</script>
 </body>
 </html>

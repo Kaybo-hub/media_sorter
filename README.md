@@ -32,7 +32,7 @@ pip install -r requirements.txt
 
 **Start the app:**
 ```bash
-python app.py
+python api.py
 ```
 
 Then open `http://localhost:5000` in your browser.

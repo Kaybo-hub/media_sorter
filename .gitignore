@@ -216,3 +216,21 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+yolo26n.pt
+*.py
+
+# Local embedding and video caches
+embed_cache/
+*.pt
+*.pth
+
+# Model weights and checkpoints
+*.bin
+*.safetensors
+*.onnx
+*.ckpt
+
+# Hugging Face cache
+.cache/
+
+!semantic_search.py
