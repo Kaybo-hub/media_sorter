@@ -1,60 +1,38 @@
-import { useState } from "react";
-import FolderPicker from './components/FolderPicker'
-import SortControls from './components/SortControls'
-import ProgressBar from './components/ProgressBar'
-import Gallery from './components/Gallery'
+import { useCallback, useState } from "react"
+import Tabs from "./components/Tabs"
+import SortPanel from "./components/SortPanel"
+import FindPanel from "./components/FindPanel"
+import SearchPanel from "./components/SearchPanel"
+
+const TABS = [
+    { id: "sort", label: "Sort by faces" },
+    { id: "find", label: "Find a person" },
+    { id: "search", label: "Search by prompt" },
+]
 
 function App() {
-  const [source, setSource] = useState("")
-  const [destination, setDestination] = useState("")
-  const [media, setMedia] = useState("")
-  const [search, setSearch] = useState("")
+    const [tab, setTab] = useState("sort")
 
-  const [jobId, setJobId] = useState(null)
-  const [jobStatus, setJobStatus] = useState("idle") // idle, pending, running, done, cancelled
-  const [progress, setProgress] = useState({current: 0, total: 0, filename: ""})
-  const [errorMsg, setErrorMsg] = useState(null)
+    // The server runs one job at a time, so while one tab is busy the others are locked
+    const [busyTab, setBusyTab] = useState(null)
+    const reportBusy = useCallback((id, busy) => {
+        setBusyTab((current) => (busy ? id : current === id ? null : current))
+    }, [])
+    const lockedFor = (id) => busyTab !== null && busyTab !== id
 
-  return (
-    <div>
-      <h1>Media Sorter</h1>
-      <FolderPicker
-        source={source} setSource={setSource}
-        destination={destination} setDestination={setDestination}
-        media={media} setMedia={setMedia}
-        search={search} setSearch={setSearch}
-      />
-      <SortControls
-        source={source}
-        destination={destination}
-        media={media}
-        jobStatus={jobStatus}
-        jobId={jobId}
-        onJobStart={(id) => {
-          setJobId(id)
-          setJobStatus("pending")
-          setProgress({ current: 0, total: 0 })
-          setErrorMsg(null)
-        }}
-        onProgress={(current, total, filename) => {
-          setProgress({ current, total, filename })
-          setJobStatus("running")
-        }}
-        onDone={() => setJobStatus("done")}
-        onError={(msg) => {
-          setJobStatus("error")
-          setErrorMsg(msg)
-        }}
-        onCancel={() => setJobStatus("cancelled")}
-      />
-      <ProgressBar
-        jobStatus={jobStatus}
-        progress={progress}
-        errorMsg={errorMsg}
-      />
-      <Gallery jobStatus={jobStatus} />
-    </div>
-  )
+    return (
+        <div className="wrap">
+            <header>
+                <h1>Media Sorter</h1>
+            </header>
+
+            <Tabs tabs={TABS} active={tab} onChange={setTab} />
+
+            <SortPanel active={tab === "sort"} locked={lockedFor("sort")} onBusy={reportBusy} />
+            <FindPanel active={tab === "find"} locked={lockedFor("find")} onBusy={reportBusy} />
+            <SearchPanel active={tab === "search"} locked={lockedFor("search")} onBusy={reportBusy} />
+        </div>
+    )
 }
 
 export default App

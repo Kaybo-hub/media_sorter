@@ -232,5 +232,3 @@ embed_cache/
 
 # Hugging Face cache
 .cache/
-
-!semantic_search.py

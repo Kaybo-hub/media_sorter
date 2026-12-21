@@ -1,11 +1,22 @@
+# Media Sorter dependencies (Python 3.12 or newer).
+#
+# Install PyTorch BEFORE this file. It is not listed here because the GPU build
+# comes from PyTorch's own package index, not PyPI. See the setup steps.
+
 deepface==0.0.99
 Flask==3.1.3
 insightface==0.7.3
 numpy==2.5.5
-opencv_python==4.13.0.92
-opencv_python_headless==4.13.0.92
+opencv-python==4.13.0.92
 Pillow==13.0.0
-scikit_learn==1.10.0
+scikit-learn==1.10.0
 scipy==1.18.1
-torch==2.15.0+cu134
 transformers==5.27.1
+
+# Needed by the SigLIP tokenizer; transformers does not install them itself.
+sentencepiece
+protobuf
+
+# insightface needs an ONNX runtime to run its models but does not install one.
+# NVIDIA GPU users can use onnxruntime-gpu instead (never install both).
+onnxruntime
