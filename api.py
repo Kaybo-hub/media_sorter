@@ -11,7 +11,7 @@ import mimetypes
 from werkzeug.utils import safe_join
 import traceback
 
-api = Flask(__name__)
+api = Flask(__name__, static_folder="frontend/dist/assets", static_url_path="/assets")
 
 source = ""
 destination = ""
@@ -215,7 +215,7 @@ def jpeg_response(data):
 
 @api.route('/')
 def index():
-    return render_template("index.html")
+    return send_from_directory("frontend/dist", "index.html")
 
 @api.route('/pick-path')
 def pick_folder():
