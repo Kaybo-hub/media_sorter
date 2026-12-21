@@ -181,38 +181,6 @@ Both need the video to have been scanned once already (they use the cache).
 
 Embeddings and thumbnails are stored in `embed_cache/`, relative to the folder you start the server from. Starting the server from a different folder creates a second cache and re-scans everything. The folder is safe to delete; the only cost is re-scanning. Add `embed_cache/`, `.venv/`, `frontend/node_modules/` and `frontend/dist/` to `.gitignore`.
 
-## Project layout
-
-```
-api.py                 Flask API, background jobs, file pickers, media and thumbnail routes
-face_sorter.py         face detection, clustering, sorting, person search
-semantic_search.py     SigLIP prompt search for photos and video, thumbnails, debug helpers
-requirements.txt       Python dependencies (PyTorch is installed separately)
-frontend/
-  vite.config.js       dev server and API proxy
-  src/
-    App.jsx            tabs, and the one-job-at-a-time lock
-    api.js             fetch helpers
-    hooks/             useJob (start, poll, cancel), useSortJob, useMediaSearch
-    components/        one component per file: Tabs, Panel, PathPicker, JobProgress,
-                       Gallery, Tile, MediaModal, SortPanel, FindPanel, SearchPanel, ...
-    utils/             format.js, results.js
-embed_cache/           generated: embeddings and thumbnails
-```
-
-### API
-
-| Route | Purpose |
-|---|---|
-| `POST /sort-media`, `POST /find-media` | Start a face-sorting or find-person job |
-| `POST /index-folder` | Index a photo folder for prompt search (job) |
-| `POST /search` | Search an indexed photo folder (returns `409 folder_not_indexed` if it needs indexing) |
-| `POST /search-videos` | Search one or more videos (job; returns clips) |
-| `GET /job-status/<id>`, `POST /cancel-job/<id>` | Poll or cancel a job |
-| `GET /gallery` | Output folders of the latest sort or find job |
-| `GET /pick-path` | Open a native file or folder dialog |
-| `/outputs/...`, `/search-files/...`, `/media/<token>` | Serve images and videos |
-| `/outputs-thumb/...`, `/clip-thumb/<token>` | Video thumbnails |
 
 ## Limitations
 
