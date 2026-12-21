@@ -12,7 +12,6 @@ os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
 os.environ["TF_ENABLE_ONEDNN_OPTS"] = "0"
 os.environ["ABSL_MIN_LOG_LEVEL"] = "3"
 
-import sys
 import shutil
 import tempfile
 from pathlib import Path
@@ -95,8 +94,7 @@ def collect_media_files(filepath):
         if f.suffix.lower() in IMG_EXT or f.suffix.lower() in VID_EXT
     ]
     if not media:
-        print("No valid images found.")
-        sys.exit(1)
+        raise ValueError("No images or videos were found in that folder.")
     return media
 
 def extract_faces_from_media(media_path, tmp_dir):
@@ -146,14 +144,13 @@ def filter_valid_faces(face_data):
     ]
 
     if not valid_faces:
-        print("No faces detected in any media.")
-        sys.exit(1)
+        raise ValueError("No faces were detected in any media.")
 
     return valid_faces
 
 def get_face_data(filepath, tmp_dir, on_progress=None, should_cancel=None):
     media = collect_media_files(filepath)
-    face_data = build_face_records(media, tmp_dir, on_progress=on_progress)
+    face_data = build_face_records(media, tmp_dir, on_progress=on_progress, should_cancel=should_cancel)
 
     if face_data is None:
         return None, None, None
@@ -299,8 +296,7 @@ def get_query_embedding(source_path):
     """Embed a single reference image - the face we're searching for."""
     results = get_enumeration(source_path)
     if results is None or results[0]["face_confidence"] < CONFIDENCE_THRESHOLD:
-        print(f"No confident face found in source image: {source_path}")
-        sys.exit(1)
+        raise ValueError(f"No confident face was found in the reference photo: {source_path}")
     return normalize(np.array([results[0]["embedding"]]))[0]
 
 
@@ -320,7 +316,7 @@ def match_against_query(query_embedding, valid_faces, embeddings, threshold):
 
 def basic_sort(source, destination, move, on_progress=None, should_cancel=None):
     with tempfile.TemporaryDirectory() as tmp_dir:
-        valid_faces, embeddings, no_faces = get_face_data(source, tmp_dir, on_progress=on_progress, should_cancel=None)
+        valid_faces, embeddings, no_faces = get_face_data(source, tmp_dir, on_progress=on_progress, should_cancel=should_cancel)
 
         if valid_faces is None:
             return
@@ -332,7 +328,7 @@ def basic_sort(source, destination, move, on_progress=None, should_cancel=None):
 def find_sort(query_image, search_folder, destination, move, threshold=CLUSTER_THRESHOLD, on_progress=None, should_cancel=None):
     with tempfile.TemporaryDirectory() as tmp_dir:
         query_embedding = get_query_embedding(query_image)
-        valid_faces, embeddings, no_faces = get_face_data(search_folder, tmp_dir, on_progress=on_progress, should_cancel=None)
+        valid_faces, embeddings, no_faces = get_face_data(search_folder, tmp_dir, on_progress=on_progress, should_cancel=should_cancel)
         
         if valid_faces is None:
             return
