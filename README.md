@@ -8,7 +8,7 @@ Organizes and searches photo and video libraries on your own machine. It does tw
 - **Find a person:** give it a reference photo and it collects the photos and videos whose main face matches that person.
 - **Search by prompt:** describe what you want ("a photo of a dog", "a man in a gorilla suit") and search photos, one video, or every video in a folder. Video results are clips with a start and end time, not just a list of files.
 - Photos and videos are both supported.
-- A Flask API with a React frontend. Jobs run in the background with progress and a Cancel button.
+- A Flask API with a React frontend.
 
 ## How it works
 
@@ -29,7 +29,7 @@ Prompt search uses [SigLIP](https://huggingface.co/google/siglip-base-patch16-22
 - **Photos:** a folder is indexed once, and the result is cached. After that, a search is a quick comparison against the cached embeddings.
 - **Videos** are searched in stages:
   1. *Scan:* one frame per second is embedded and scored against the query. The embeddings are cached, so searching the same video again with a new query is quick.
-  2. *Find matches:* starting from the highest-scoring frame, the match grows outward while the score stays high. Short dips are tolerated. The result is the full stretch from where the subject appears to where it leaves, not a fixed window around a peak.
+  2. *Find matches:* starting from the highest-scoring frame, the match grows outward while the score stays high. Short dips are tolerated. The result is the full stretch from where the subject appears to where it leaves.
   3. *Merge:* matches separated by a short break, or by a longer break whose scores still look like a match, become one clip, so a subject leaving the frame for a moment doesn't split a clip in two.
   4. *Refine:* only the start and end of each clip are re-checked at four frames per second, so the edges are accurate to a fraction of a second. Very short clips are widened to at least 5 seconds so they are watchable.
 
@@ -131,11 +131,11 @@ Flask serves the built app from `frontend/dist`, so open `http://localhost:5000`
 
 The file and folder pickers are native dialogs opened by the server, so the server must run on the same machine as your browser. The server runs one job at a time; while one is running the other tabs are locked, and the running job can be cancelled.
 
-**Sort by faces:** choose an input folder and an output folder, then Sort. Results appear as one section per folder created: each `person_N`, plus `unknown` and `no_face`. Tick "Move files instead of copying" to move instead of copy.
+**Sort by faces:** choose an input folder and an output folder, then sort. Results appear as one section per folder created: each `person_N`, plus `unknown` and `no_face`. Tick "Move files instead of copying" to do as stated.
 
 **Find a person:** choose a reference photo, an input folder and an output folder, then Find person. The photo needs one clearly detectable face. Matches go to `person_0`.
 
-**Search by prompt:** choose a folder (or a single video), type a description, and Search. The first search of a photo folder indexes it, which can take a while; later searches are quick. The first scan of a long video also takes a while, mostly because decoding the video dominates, and is cached afterwards. Click a thumbnail to view it. For a video clip, the player starts at the clip's start and stops at its end. Subfolders are included.
+**Search by prompt:** choose a folder (or a single video), type a description, and Search. The first search of a photo folder indexes it, which can take a while; later searches are quicker. The first scan of a long video also takes a while and is cached afterwards. Click a thumbnail to view it. For a video clip, the player starts at the clip's start and stops at its end. Subfolders are included.
 
 ## Configuration
 
@@ -179,13 +179,12 @@ Both need the video to have been scanned once already (they use the cache).
 
 ## Cache
 
-Embeddings and thumbnails are stored in `embed_cache/`, relative to the folder you start the server from. Starting the server from a different folder creates a second cache and re-scans everything. The folder is safe to delete; the only cost is re-scanning. Add `embed_cache/`, `.venv/`, `frontend/node_modules/` and `frontend/dist/` to `.gitignore`.
+Embeddings and thumbnails are stored in `embed_cache/`, relative to the folder you start the server from. Starting the server from a different folder creates a second cache and re-scans everything. The folder is safe to delete; the only cost is re-scanning.
 
 
 ## Limitations
 
 - SigLIP scores whole frames, so a small object in a busy scene scores weakly, and text visible on screen can match a query. Judge scores relative to other results rather than as absolute values.
-- Browsers play mp4 and webm, and usually mov. Other video formats still get a thumbnail and a time range, but may not play in the viewer.
 - Video timestamps are computed from frame number and frame rate, so a variable frame rate file can drift over a long video.
 - Face sorting uses one face per file (the main one), so in a group photo it can't tell whether the person you want is also there. A video is judged from a single frame.
 - Face sorting runs on the CPU, so very large libraries take a while.
