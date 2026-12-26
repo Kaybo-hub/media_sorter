@@ -2,6 +2,8 @@
 
 Organizes and searches photo and video libraries on your own machine. It does two things: it sorts media into folders by the people in it, and it finds photos and video moments from a plain-language description. Nothing is uploaded anywhere; after the one-time model downloads, everything runs locally.
 
+<img src="frontend/src/assets/mediasorter-imgsearch.png" alt="Search By Face"/>
+
 ## Features
 
 - **Sort by faces:** detects faces, groups them by identity, and copies or moves media into one folder per person. No labels or training data needed.
